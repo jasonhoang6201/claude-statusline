@@ -75,6 +75,10 @@ input=$(cat)
 # ── EXTRACT DATA ──────────────────────────────────────
 MODEL=$(echo "$input" | jq -r '.model.display_name')
 CTX_SIZE=$(echo "$input" | jq -r '.context_window.context_window_size // 0')
+CWD=$(echo "$input" | jq -r '.workspace.current_dir // .cwd // empty')
+BRANCH=$(git -C "$CWD" branch --show-current 2>/dev/null)
+LINES_ADD=$(echo "$input" | jq -r '.cost.total_lines_added // 0')
+LINES_DEL=$(echo "$input" | jq -r '.cost.total_lines_removed // 0')
 
 IN_TOKENS=$(echo "$input" | jq -r '.context_window.current_usage.input_tokens // 0')
 OUT_TOKENS=$(echo "$input" | jq -r '.context_window.current_usage.output_tokens // 0')
@@ -126,7 +130,7 @@ make_bar() {
   local filled=$(( pct * 12 / 100 ))
   local empty=$(( 12 - filled ))
   printf -v F "%${filled}s"; printf -v E "%${empty}s"
-  echo "${color}${F// /█}${C_DIM}${E// /░}${RESET}"
+  echo "${color}${F// /▰}${C_DIM}${E// /▱}${RESET}"
 }
 
 # ── FORMAT HELPERS ────────────────────────────────────
@@ -140,9 +144,6 @@ fmt_tokens() {
 
 USED_FMT=$(fmt_tokens "$TOKENS_USED")
 MAX_FMT=$(fmt_tokens "$CTX_SIZE")
-IN_FMT=$(fmt_tokens "$IN_TOKENS")
-OUT_FMT=$(fmt_tokens "$OUT_TOKENS")
-CACHE_FMT=$(fmt_tokens "$CACHE_TOKENS")
 
 CTX_C=$(pct_color "$PCT")
 FH_C=$(pct_color  "$FIVE_HR_PCT")
@@ -152,15 +153,13 @@ CTX_BAR=$(make_bar "$PCT"          "$CTX_C")
 FH_BAR=$(make_bar  "$FIVE_HR_PCT"  "$FH_C")
 SD_BAR=$(make_bar  "$SEVEN_DAY_PCT" "$SD_C")
 
-# ── LINE 1: Model | In/Out/Cache | Context ───────
+# ── LINE 1: Model | Dir + branch | Lines | Context ───────
 echo -e \
   "${C_MODEL}${MODEL}${RESET}" \
   "${C_SLASH}│${RESET}" \
-  "${C_IN}In:${RESET} ${C_IN}${IN_FMT}${RESET}" \
+  "${C_LABEL}${CWD##*/}${RESET}${BRANCH:+ ${C_DIM}⎇ ${BRANCH}${RESET}}" \
   "${C_SLASH}│${RESET}" \
-  "${C_OUT}Out:${RESET} ${C_OUT}${OUT_FMT}${RESET}" \
-  "${C_SLASH}│${RESET}" \
-  "${C_CACHE}Cache:${RESET} ${C_CACHE}${CACHE_FMT}${RESET}" \
+  "${C_OK}+${LINES_ADD}${RESET} ${C_DANGER}-${LINES_DEL}${RESET}" \
   "${C_SLASH}│${RESET}" \
   "${C_CTX}Ctx:${RESET} ${CTX_BAR}" \
   "${CTX_C}${PCT}%${RESET}" \
